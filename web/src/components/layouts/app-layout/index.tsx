@@ -21,7 +21,21 @@ import { ErrorPage } from "@/src/components/error-page";
 import { LoadingLayout } from "./variants/LoadingLayout";
 import { UnauthenticatedLayout } from "./variants/UnauthenticatedLayout";
 import { MinimalLayout } from "./variants/MinimalLayout";
-import { AuthenticatedLayout } from "./variants/AuthenticatedLayout";
+import dynamic from "next/dynamic";
+
+// The authenticated chrome (sidebar, agent window, panels, markdown stack) is
+// by far the heaviest part of the layout. Loading it lazily keeps it off the
+// entry bundle for signed-out visitors (sign-in/sign-up and public pages),
+// who can never render it anyway. Authenticated visitors only reach this
+// variant after the session request resolves, so the chunk loads in that
+// window; the loading fallback matches the session-loading spinner.
+const AuthenticatedLayout = dynamic(
+  () =>
+    import("./variants/AuthenticatedLayout").then(
+      (mod) => mod.AuthenticatedLayout,
+    ),
+  { loading: () => <LoadingLayout message="Loading" /> },
+);
 
 // Custom hooks
 import { useLayoutConfiguration } from "./hooks/useLayoutConfiguration";
