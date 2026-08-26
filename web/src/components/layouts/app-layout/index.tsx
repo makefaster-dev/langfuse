@@ -12,9 +12,7 @@
 import { type PropsWithChildren, useEffect } from "react";
 import { useRouter } from "next/router";
 import { signOut, useSession } from "next-auth/react";
-import { signOutCleanly } from "@/src/features/auth/lib/signOut";
 import { clearV4BetaEnabledSentryTag } from "@/src/utils/sentryV4BetaTag";
-import { useQueryProjectOrOrganization } from "@/src/features/projects/hooks";
 import { ErrorPage } from "@/src/components/error-page";
 
 // Layout variants
@@ -23,16 +21,17 @@ import { UnauthenticatedLayout } from "./variants/UnauthenticatedLayout";
 import { MinimalLayout } from "./variants/MinimalLayout";
 import dynamic from "next/dynamic";
 
-// The authenticated chrome (sidebar, agent window, panels, markdown stack) is
-// by far the heaviest part of the layout. Loading it lazily keeps it off the
-// entry bundle for signed-out visitors (sign-in/sign-up and public pages),
-// who can never render it anyway. Authenticated visitors only reach this
-// variant after the session request resolves, so the chunk loads in that
-// window; the loading fallback matches the session-loading spinner.
-const AuthenticatedLayout = dynamic(
+// The authenticated chrome (sidebar, agent window, panels, markdown stack)
+// and the navigation registry it needs are by far the heaviest part of the
+// layout. Loading them lazily keeps them off the entry bundle for signed-out
+// visitors (sign-in/sign-up and public pages), who can never render them
+// anyway. Authenticated visitors only reach this variant after the session
+// request resolves, so the chunk loads in that window; the loading fallback
+// matches the session-loading spinner.
+const AuthenticatedLayoutContainer = dynamic(
   () =>
-    import("./variants/AuthenticatedLayout").then(
-      (mod) => mod.AuthenticatedLayout,
+    import("./variants/AuthenticatedLayoutContainer").then(
+      (mod) => mod.AuthenticatedLayoutContainer,
     ),
   { loading: () => <LoadingLayout message="Loading" /> },
 );
@@ -41,8 +40,6 @@ const AuthenticatedLayout = dynamic(
 import { useLayoutConfiguration } from "./hooks/useLayoutConfiguration";
 import { useAuthGuard } from "./hooks/useAuthGuard";
 import { useProjectAccess } from "./hooks/useProjectAccess";
-import { useFilteredNavigation } from "./hooks/useFilteredNavigation";
-import { useLayoutMetadata } from "./hooks/useLayoutMetadata";
 
 /**
  * Main layout component
@@ -55,7 +52,6 @@ import { useLayoutMetadata } from "./hooks/useLayoutMetadata";
 export function AppLayout(props: PropsWithChildren) {
   const router = useRouter();
   const session = useSession();
-  const { organization } = useQueryProjectOrOrganization();
 
   // `session.update()` reports `loading` with the previous session still in
   // hand. Rendering the loading layout for that replaces `children` and throws
@@ -74,13 +70,9 @@ export function AppLayout(props: PropsWithChildren) {
   // Check project access
   const projectAccess = useProjectAccess(sessionData);
 
-  // IMPORTANT: Call all hooks before any conditional returns
-  // Load navigation and metadata (even if not used in all render paths)
-  const navigation = useFilteredNavigation(sessionData, organization);
-  const activePathName = navigation.navigation.find(
-    (item) => item.isActive,
-  )?.title;
-  const metadata = useLayoutMetadata(activePathName, navigation.navigation);
+  // Navigation and layout metadata are owned by AuthenticatedLayoutContainer:
+  // only authenticated views need them, and their route registry is too heavy
+  // to load on every page.
 
   // Handle auth guard actions (redirect or sign-out)
   useEffect(() => {
@@ -158,13 +150,8 @@ export function AppLayout(props: PropsWithChildren) {
   }
 
   return (
-    <AuthenticatedLayout
-      session={sessionData}
-      navigation={navigation}
-      metadata={metadata}
-      onSignOut={signOutCleanly}
-    >
+    <AuthenticatedLayoutContainer session={sessionData}>
       {props.children}
-    </AuthenticatedLayout>
+    </AuthenticatedLayoutContainer>
   );
 }
