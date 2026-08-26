@@ -180,6 +180,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/web/package.json .
 COPY --from=builder --chown=nextjs:nodejs /app/web/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/web/.next/static ./web/.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/web/public ./web/public
+COPY --from=builder --chown=nextjs:nodejs /app/web/server-compressed.cjs ./web/server-compressed.cjs
 
 COPY --from=builder --chown=nextjs:nodejs /app/packages/shared/prisma ./packages/shared/prisma
 COPY --from=builder --chown=nextjs:nodejs /app/packages/shared/clickhouse ./packages/shared/clickhouse
@@ -198,8 +199,10 @@ ENV PORT 3000
 ENTRYPOINT ["dumb-init", "--", "./web/entrypoint.sh"]
 
 # startup command - use dd-trace if NEXT_PUBLIC_LANGFUSE_CLOUD_REGION is configured
+# server-compressed.cjs serves brotli-precompressed static assets and runs the
+# generated standalone server (./web/server.js) behind it.
 CMD if [ -n "$NEXT_PUBLIC_LANGFUSE_CLOUD_REGION" ]; then \
-    node --import dd-trace/initialize.mjs ./web/server.js --keepAliveTimeout 110000; \
+    node --import dd-trace/initialize.mjs ./web/server-compressed.cjs --keepAliveTimeout 110000; \
     else \
-    node ./web/server.js --keepAliveTimeout 110000; \
+    node ./web/server-compressed.cjs --keepAliveTimeout 110000; \
     fi
