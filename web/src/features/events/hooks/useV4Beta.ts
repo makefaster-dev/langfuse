@@ -1,7 +1,7 @@
 import { useSession } from "next-auth/react";
 import { api } from "@/src/utils/api";
 import { useCallback, useState } from "react";
-import posthog from "posthog-js";
+import { whenPostHog } from "@/src/features/posthog-analytics/posthogClient";
 import { V4_BETA_ENABLED_POSTHOG_PROPERTY } from "@/src/features/posthog-analytics/usePostHogClientCapture";
 import { setV4BetaEnabledSentryTag } from "@/src/utils/sentryV4BetaTag";
 
@@ -33,11 +33,13 @@ export function useV4Beta() {
         { enabled },
         {
           onSuccess: async ({ v4BetaEnabled }) => {
-            posthog.setPersonProperties({
-              [V4_BETA_ENABLED_POSTHOG_PROPERTY]: v4BetaEnabled,
-            });
-            posthog.register({
-              [V4_BETA_ENABLED_POSTHOG_PROPERTY]: v4BetaEnabled,
+            whenPostHog().then((posthog) => {
+              posthog?.setPersonProperties({
+                [V4_BETA_ENABLED_POSTHOG_PROPERTY]: v4BetaEnabled,
+              });
+              posthog?.register({
+                [V4_BETA_ENABLED_POSTHOG_PROPERTY]: v4BetaEnabled,
+              });
             });
             setV4BetaEnabledSentryTag(v4BetaEnabled);
             await updateSession();
