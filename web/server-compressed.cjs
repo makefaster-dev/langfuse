@@ -10,40 +10,54 @@
  * streaming responses.
  *
  * Run it where `server.js` (the generated standalone entry) would be run;
- * it spawns that entry itself on an internal port.
+ * it starts that entry itself on an internal port.
  */
 
 const http = require("http");
 const { createReadStream, statSync } = require("fs");
 const path = require("path");
 
-const publicPort = parseInt(process.env.PORT, 10) || 3000;
+const publicPort = parseInt(process.env.PORT ?? "", 10) || 3000;
 const hostname = process.env.HOSTNAME || "0.0.0.0";
-const internalPort = parseInt(process.env.NEXT_INTERNAL_PORT, 10) || 3999;
+const internalPort =
+  parseInt(process.env.NEXT_INTERNAL_PORT ?? "", 10) || 3999;
 
 const staticRoot = path.join(__dirname, ".next", "static");
 const STATIC_PREFIX = "/_next/static/";
 
+/** @type {Record<string, string>} */
 const CONTENT_TYPES = {
   ".js": "application/javascript; charset=UTF-8",
   ".css": "text/css; charset=UTF-8",
 };
 
 // Start the generated standalone server on the loopback-only internal port.
+// It reads PORT/HOSTNAME synchronously at require time.
 process.env.PORT = String(internalPort);
 process.env.HOSTNAME = "127.0.0.1";
-require("./server.js");
+require(path.join(__dirname, "server.js"));
 process.env.PORT = String(publicPort);
 process.env.HOSTNAME = hostname;
 
 const agent = new http.Agent({ keepAlive: true, maxSockets: 256 });
 
+/**
+ * @param {import("http").IncomingMessage} req
+ * @param {import("http").ServerResponse} res
+ * @returns {boolean} whether the request was answered from a .br sibling
+ */
 function tryServePrecompressed(req, res) {
   if (req.method !== "GET" && req.method !== "HEAD") return false;
-  const acceptEncoding = req.headers["accept-encoding"] || "";
-  if (!/\bbr\b/.test(acceptEncoding)) return false;
+  const acceptEncoding = req.headers["accept-encoding"];
+  if (typeof acceptEncoding !== "string" || !/\bbr\b/.test(acceptEncoding))
+    return false;
 
-  const pathname = decodeURIComponent((req.url || "").split("?")[0]);
+  let pathname;
+  try {
+    pathname = decodeURIComponent((req.url ?? "").split("?")[0]);
+  } catch {
+    return false;
+  }
   if (!pathname.startsWith(STATIC_PREFIX)) return false;
 
   const contentType = CONTENT_TYPES[path.extname(pathname)];
@@ -64,7 +78,7 @@ function tryServePrecompressed(req, res) {
     "content-type": contentType,
     "content-encoding": "br",
     "content-length": size,
-    "vary": "Accept-Encoding",
+    vary: "Accept-Encoding",
     "cache-control": "public, max-age=31536000, immutable",
     "x-content-type-options": "nosniff",
   });
@@ -76,6 +90,10 @@ function tryServePrecompressed(req, res) {
   return true;
 }
 
+/**
+ * @param {import("http").IncomingMessage} req
+ * @param {import("http").ServerResponse} res
+ */
 function proxy(req, res) {
   const upstream = http.request(
     {
@@ -87,7 +105,7 @@ function proxy(req, res) {
       agent,
     },
     (upstreamRes) => {
-      res.writeHead(upstreamRes.statusCode, upstreamRes.headers);
+      res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
       upstreamRes.pipe(res);
     },
   );
@@ -102,7 +120,7 @@ const server = http.createServer((req, res) => {
   if (!tryServePrecompressed(req, res)) proxy(req, res);
 });
 
-let keepAliveTimeout = parseInt(process.env.KEEP_ALIVE_TIMEOUT, 10);
+const keepAliveTimeout = parseInt(process.env.KEEP_ALIVE_TIMEOUT ?? "", 10);
 if (Number.isFinite(keepAliveTimeout) && keepAliveTimeout >= 0) {
   server.keepAliveTimeout = keepAliveTimeout;
 }

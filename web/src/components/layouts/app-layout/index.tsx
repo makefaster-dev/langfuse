@@ -61,7 +61,7 @@ export function AppLayout(props: PropsWithChildren) {
   const isRecheckingSession = session.status === "loading" && !!sessionData;
 
   // Determine layout configuration
-  const { variant, hideNavigation, isPublishable } =
+  const { variant, hideNavigation, isPublishable, isAuthPage } =
     useLayoutConfiguration(sessionData);
 
   // Check authentication and redirects
@@ -86,6 +86,19 @@ export function AppLayout(props: PropsWithChildren) {
       signOut({ redirect: false });
     }
   }, [authGuard, router]);
+
+  // Auth pages (sign-in, sign-up, ...) render the same content for every
+  // visitor and do not depend on the session, so paint them immediately —
+  // during SSR and while the client session request is in flight — instead
+  // of blocking first paint on a spinner. If the session then resolves to an
+  // already-authenticated user, the auth guard switches to "redirect" and the
+  // redirecting state below takes over.
+  if (
+    isAuthPage &&
+    (authGuard.action === "loading" || authGuard.action === "allow")
+  ) {
+    return <UnauthenticatedLayout>{props.children}</UnauthenticatedLayout>;
+  }
 
   // Loading or redirecting state. Loading only applies to a cold load: once a
   // shell has rendered, a re-check keeps it instead of unmounting it.
