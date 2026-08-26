@@ -86,7 +86,7 @@ import { MarkdownContextProvider } from "@/src/features/theming/useMarkdownConte
 import { MarkdownRenderCharacterLimitProvider } from "@/src/hooks/useMarkdownRenderCharacterLimit";
 import { SupportDrawerProvider } from "@/src/features/support-chat/SupportDrawerProvider";
 import { V4MigrationPanelProvider } from "@/src/features/v4-migration/V4MigrationPanelProvider";
-import { InAppAiAgentProvider } from "@/src/features/in-app-agent/components/InAppAiAgentProvider";
+import { InAppAiAgentLazyProvider } from "@/src/features/in-app-agent/components/InAppAiAgentLazyProvider";
 import { useLangfuseCloudRegion } from "@/src/features/organizations/hooks";
 import { ScoreCacheProvider } from "@/src/features/scores/contexts/ScoreCacheContext";
 import { CorrectionCacheProvider } from "@/src/features/corrections/contexts/CorrectionCacheContext";
@@ -170,13 +170,13 @@ const MyApp: AppType<{ session: Session | null }> = ({
                           <CorrectionCacheProvider>
                             <SupportDrawerProvider defaultOpen={false}>
                               <V4MigrationPanelProvider defaultOpen={false}>
-                                <InAppAiAgentProvider defaultOpen={false}>
+                                <InAppAiAgentLazyProvider defaultOpen={false}>
                                   {skipAppLayout ? (
                                     page
                                   ) : (
                                     <AppLayout>{page}</AppLayout>
                                   )}
-                                </InAppAiAgentProvider>
+                                </InAppAiAgentLazyProvider>
                               </V4MigrationPanelProvider>
                             </SupportDrawerProvider>
                           </CorrectionCacheProvider>
