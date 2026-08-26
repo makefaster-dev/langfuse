@@ -15,6 +15,8 @@ export type LayoutConfiguration = {
   hideNavigation: boolean;
   /** Whether this is a publishable path (shared traces/sessions) */
   isPublishable: boolean;
+  /** Whether this is an auth page (sign-in, sign-up, etc.) */
+  isAuthPage: boolean;
 };
 
 /**
@@ -58,6 +60,6 @@ export function useLayoutConfiguration(
       variant = "minimal";
     }
 
-    return { variant, hideNavigation, isPublishable };
+    return { variant, hideNavigation, isPublishable, isAuthPage };
   }, [router.pathname, router.asPath, session]);
 }

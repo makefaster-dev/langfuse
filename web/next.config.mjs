@@ -151,6 +151,19 @@ const nextConfig = {
   async headers() {
     return [
       {
+        // The root document is a static, user-independent app shell (all
+        // personalization happens client-side after the session request).
+        // A short private freshness window lets repeat visits skip the HTML
+        // revalidation round trip while still picking up deploys quickly.
+        source: "/",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "private, max-age=300, must-revalidate",
+          },
+        ],
+      },
+      {
         // Add noindex for all pages except root and /auth*
         source: "/:path((?!auth|^$).*)*",
         headers: [

@@ -109,7 +109,16 @@ export type PageProps = {
 
 // Also used in src/pages/auth/sign-up.tsx
 
-export const getServerSideProps: GetServerSideProps<PageProps> = async () => {
+export const getServerSideProps: GetServerSideProps<PageProps> = async (
+  context,
+) => {
+  // Everything below derives from server env/config and is identical for
+  // every visitor, so let repeat visits paint the sign-in page from cache
+  // for a short window instead of paying a fresh server render round trip.
+  context.res.setHeader(
+    "Cache-Control",
+    "private, max-age=300, must-revalidate",
+  );
   const sso: boolean = await isAnySsoConfigured();
   return {
     props: {

@@ -1,5 +1,5 @@
-import { type CaptureResult, type CaptureOptions } from "posthog-js";
-import { usePostHog } from "posthog-js/react";
+import { type CaptureOptions } from "posthog-js";
+import { whenPostHog } from "@/src/features/posthog-analytics/posthogClient";
 import { useCallback } from "react";
 
 export const V4_BETA_ENABLED_POSTHOG_PROPERTY = "v4BetaEnabled";
@@ -413,18 +413,17 @@ type EventName = {
 }[keyof typeof events];
 
 export const usePostHogClientCapture = () => {
-  const posthog = usePostHog();
-
   // wrapped posthog.capture function that only allows events that are in the
-  // allowlist; stable identity so it is safe in useCallback/useMemo deps
-  return useCallback(
-    function capture(
-      eventName: EventName,
-      properties?: Record<string, any> | null,
-      options?: CaptureOptions,
-    ): CaptureResult | void {
-      return posthog.capture(eventName, properties, options);
-    },
-    [posthog],
-  );
+  // allowlist; stable identity so it is safe in useCallback/useMemo deps.
+  // The SDK is loaded lazily; events fired before it finishes loading are
+  // delivered once it has.
+  return useCallback(function capture(
+    eventName: EventName,
+    properties?: Record<string, any> | null,
+    options?: CaptureOptions,
+  ): void {
+    whenPostHog().then((posthog) =>
+      posthog?.capture(eventName, properties, options),
+    );
+  }, []);
 };

@@ -12,23 +12,34 @@
 import { type PropsWithChildren, useEffect } from "react";
 import { useRouter } from "next/router";
 import { signOut, useSession } from "next-auth/react";
-import { signOutCleanly } from "@/src/features/auth/lib/signOut";
 import { clearV4BetaEnabledSentryTag } from "@/src/utils/sentryV4BetaTag";
-import { useQueryProjectOrOrganization } from "@/src/features/projects/hooks";
 import { ErrorPage } from "@/src/components/error-page";
 
 // Layout variants
 import { LoadingLayout } from "./variants/LoadingLayout";
 import { UnauthenticatedLayout } from "./variants/UnauthenticatedLayout";
 import { MinimalLayout } from "./variants/MinimalLayout";
-import { AuthenticatedLayout } from "./variants/AuthenticatedLayout";
+import dynamic from "next/dynamic";
+
+// The authenticated chrome (sidebar, agent window, panels, markdown stack)
+// and the navigation registry it needs are by far the heaviest part of the
+// layout. Loading them lazily keeps them off the entry bundle for signed-out
+// visitors (sign-in/sign-up and public pages), who can never render them
+// anyway. Authenticated visitors only reach this variant after the session
+// request resolves, so the chunk loads in that window; the loading fallback
+// matches the session-loading spinner.
+const AuthenticatedLayoutContainer = dynamic(
+  () =>
+    import("./variants/AuthenticatedLayoutContainer").then(
+      (mod) => mod.AuthenticatedLayoutContainer,
+    ),
+  { loading: () => <LoadingLayout message="Loading" /> },
+);
 
 // Custom hooks
 import { useLayoutConfiguration } from "./hooks/useLayoutConfiguration";
 import { useAuthGuard } from "./hooks/useAuthGuard";
 import { useProjectAccess } from "./hooks/useProjectAccess";
-import { useFilteredNavigation } from "./hooks/useFilteredNavigation";
-import { useLayoutMetadata } from "./hooks/useLayoutMetadata";
 
 /**
  * Main layout component
@@ -41,7 +52,6 @@ import { useLayoutMetadata } from "./hooks/useLayoutMetadata";
 export function AppLayout(props: PropsWithChildren) {
   const router = useRouter();
   const session = useSession();
-  const { organization } = useQueryProjectOrOrganization();
 
   // `session.update()` reports `loading` with the previous session still in
   // hand. Rendering the loading layout for that replaces `children` and throws
@@ -51,7 +61,7 @@ export function AppLayout(props: PropsWithChildren) {
   const isRecheckingSession = session.status === "loading" && !!sessionData;
 
   // Determine layout configuration
-  const { variant, hideNavigation, isPublishable } =
+  const { variant, hideNavigation, isPublishable, isAuthPage } =
     useLayoutConfiguration(sessionData);
 
   // Check authentication and redirects
@@ -60,13 +70,9 @@ export function AppLayout(props: PropsWithChildren) {
   // Check project access
   const projectAccess = useProjectAccess(sessionData);
 
-  // IMPORTANT: Call all hooks before any conditional returns
-  // Load navigation and metadata (even if not used in all render paths)
-  const navigation = useFilteredNavigation(sessionData, organization);
-  const activePathName = navigation.navigation.find(
-    (item) => item.isActive,
-  )?.title;
-  const metadata = useLayoutMetadata(activePathName, navigation.navigation);
+  // Navigation and layout metadata are owned by AuthenticatedLayoutContainer:
+  // only authenticated views need them, and their route registry is too heavy
+  // to load on every page.
 
   // Handle auth guard actions (redirect or sign-out)
   useEffect(() => {
@@ -80,6 +86,19 @@ export function AppLayout(props: PropsWithChildren) {
       signOut({ redirect: false });
     }
   }, [authGuard, router]);
+
+  // Auth pages (sign-in, sign-up, ...) render the same content for every
+  // visitor and do not depend on the session, so paint them immediately —
+  // during SSR and while the client session request is in flight — instead
+  // of blocking first paint on a spinner. If the session then resolves to an
+  // already-authenticated user, the auth guard switches to "redirect" and the
+  // redirecting state below takes over.
+  if (
+    isAuthPage &&
+    (authGuard.action === "loading" || authGuard.action === "allow")
+  ) {
+    return <UnauthenticatedLayout>{props.children}</UnauthenticatedLayout>;
+  }
 
   // Loading or redirecting state. Loading only applies to a cold load: once a
   // shell has rendered, a re-check keeps it instead of unmounting it.
@@ -144,13 +163,8 @@ export function AppLayout(props: PropsWithChildren) {
   }
 
   return (
-    <AuthenticatedLayout
-      session={sessionData}
-      navigation={navigation}
-      metadata={metadata}
-      onSignOut={signOutCleanly}
-    >
+    <AuthenticatedLayoutContainer session={sessionData}>
       {props.children}
-    </AuthenticatedLayout>
+    </AuthenticatedLayoutContainer>
   );
 }

@@ -1,5 +1,5 @@
 import { signOut } from "next-auth/react";
-import posthog from "posthog-js";
+import { whenPostHog } from "@/src/features/posthog-analytics/posthogClient";
 import { env } from "@/src/env.mjs";
 import { clearV4BetaEnabledSentryTag } from "@/src/utils/sentryV4BetaTag";
 
@@ -20,7 +20,7 @@ export const signOutCleanly = async () => {
   // hard load is not tagged with the previous user's v4 state.
   clearV4BetaEnabledSentryTag();
   if (env.NEXT_PUBLIC_POSTHOG_KEY && env.NEXT_PUBLIC_POSTHOG_HOST) {
-    posthog.reset();
+    await whenPostHog().then((posthog) => posthog?.reset());
   }
   // On preview deployments the sign-in page signs visitors back in
   // automatically; an explicit sign-out must land on the opted-out form or
